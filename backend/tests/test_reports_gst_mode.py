@@ -42,6 +42,7 @@ from src.routes.reports import (  # noqa: E402
     outstanding_receivables,
     product_sales,
     purchase_register,
+    sales_aging,
     sales_aging_detail,
     sales_lines,
     sales_register,
@@ -170,12 +171,16 @@ async def _run_reports():
         assert ap_incl["items"][0]["outstanding_amount"] == 200.0
         assert ap_excl["items"][0]["outstanding_amount"] == pytest.approx(200 * 200 / 216, abs=0.01)
 
-        # Sales aging detail converts both original amount and balance.
-        aging_excl = await sales_aging_detail(
+        # Sales aging always reports original amount and balance inclusive of GST.
+        aging = await sales_aging_detail(
             date_to=AS_OF, skip=0, limit=50, gst_mode="exclusive", db=db,
         )
-        assert aging_excl["items"][0]["original_amount"] == 100.0
-        assert aging_excl["items"][0]["balance"] == 100.0
+        assert aging["items"][0]["original_amount"] == 108.0
+        assert aging["items"][0]["balance"] == 108.0
+        aging_summary = await sales_aging(
+            date_to=AS_OF, skip=0, limit=50, gst_mode="exclusive", db=db,
+        )
+        assert aging_summary["items"][0]["balance"] == 108.0
 
         # Purchase register restates total and paid; tax column is unchanged.
         reg_excl = await purchase_register(

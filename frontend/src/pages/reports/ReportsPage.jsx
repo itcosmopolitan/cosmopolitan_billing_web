@@ -267,6 +267,8 @@ const GST_EXCL_SALES_LABELS = {
 
 /** Reports where the GST toggle is hidden. */
 const GST_TOGGLE_HIDDEN_REPORTS = new Set([
+  'sales-aging',
+  'sales-aging-detail',
   'sales-register',
   'daily-sales-detail',
   'daily-sales-returns-detail',

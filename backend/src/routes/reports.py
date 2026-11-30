@@ -5042,7 +5042,7 @@ async def sales_aging_detail(
     gst_mode: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """Open AR invoices aged by invoice date as of date_to."""
+    """Open AR invoices aged by invoice date as of date_to, inclusive of GST."""
     rows, _aged_as_of = await _sales_ar_as_of_rows(
         branch_id=branch_id,
         child_counter_id=child_counter_id,
@@ -5050,7 +5050,7 @@ async def sales_aging_detail(
         date_from=date_from,
         date_to=date_to,
         customer_id=customer_id,
-        gst_mode=gst_mode,
+        gst_mode="inclusive",
         db=db,
     )
     rows = _sort_aging_rows(rows, sort_by, sort_order, "invoice_date")
@@ -5414,7 +5414,7 @@ async def sales_aging(
     gst_mode: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """Customer-level AR aging totals. Row drill-down opens sales-aging-detail."""
+    """GST-inclusive customer-level AR aging totals. Row drill-down opens sales-aging-detail."""
     detail_rows, _aged_as_of = await _sales_ar_as_of_rows(
         branch_id=branch_id,
         child_counter_id=child_counter_id,
@@ -5422,7 +5422,7 @@ async def sales_aging(
         date_from=date_from,
         date_to=date_to,
         customer_id=customer_id,
-        gst_mode=gst_mode,
+        gst_mode="inclusive",
         db=db,
     )
     rows = _summarize_sales_aging(detail_rows)
