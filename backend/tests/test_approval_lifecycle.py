@@ -191,6 +191,40 @@ async def test_sales_draft_submit_approve_lifecycle() -> None:
     assert float(cust.outstanding or 0) > 0
 
 
+async def test_credit_sale_approval_uses_account_limit_not_store_credit() -> None:
+    db = await _session()
+    users = await _seed(db)
+    creator, approver = users["creator"], users["approver"]
+    customer = (await db.execute(select(Customer).where(Customer.id == "c1"))).scalar_one()
+    customer.is_credit_eligible = True
+    await db.commit()
+
+    created = await create_invoice(
+        SaleCreate(
+            customer_id="c1",
+            customer_name="Acme",
+            branch_id="b1",
+            branch_name="Main",
+            items=[{"item_id": "i1", "name": "Widget", "qty": 2, "price": 25, "tax_rate": 0}],
+            payment_mode="credit",
+            origin="invoice",
+        ),
+        user=creator,
+        db=db,
+    )
+    await submit_invoice(created["id"], db=db, user=creator)
+
+    approved = await approve_invoice(
+        created["id"], InvoiceApproveReject(), db=db, user=approver,
+    )
+    assert approved["status"] == "pending"
+
+    await db.refresh(customer)
+    assert float(customer.credit_balance or 0) == 0
+    assert float(customer.outstanding or 0) == 50
+    await db.close()
+
+
 async def test_sales_order_draft_invoice_approval_links_order_lines() -> None:
     db = await _session()
     users = await _seed(db)
@@ -742,6 +776,7 @@ async def test_self_approve_blocked() -> None:
 
 def test_run_all():
     asyncio.get_event_loop().run_until_complete(test_sales_draft_submit_approve_lifecycle())
+    asyncio.get_event_loop().run_until_complete(test_credit_sale_approval_uses_account_limit_not_store_credit())
     asyncio.get_event_loop().run_until_complete(test_sales_order_draft_invoice_approval_links_order_lines())
     asyncio.get_event_loop().run_until_complete(test_invoice_due_date_uses_snapshotted_customer_credit_terms())
     asyncio.get_event_loop().run_until_complete(test_pos_direct_with_pos_use())

@@ -3176,22 +3176,22 @@ async def approve_invoice(
     total = float(inv.total or 0)
     payment_mode = inv.payment_mode
 
-    # Auto-apply account credit on approve (draft create deferred settlement —
-    # store_credit_amount is not persisted on the invoice, so mirror POS and
-    # draw whatever balance is available now). Tender covers the remainder
-    # when payment_mode was chosen at create; otherwise leftover stays unpaid.
+    # Auto-apply store credit on approve when the invoice is not an account
+    # credit sale. Account credit remains unpaid and is checked against the
+    # customer's credit limit below.
+    account_credit_sale = payment_mode == "credit"
     credit_use, tender_amt, display_mode = await _apply_settlement_split(
         db,
         inv=inv,
         due=total,
         store_credit_amount=None,
-        payment_mode=payment_mode,
+        payment_mode=None if account_credit_sale else payment_mode,
         payment_ref=inv.payment_ref,
         user=user,
         notes_credit="Account credit applied on approval",
         notes_tender="Invoice approved",
-        auto_apply_credit=True,
-        require_tender_for_remainder=payment_mode is not None and str(payment_mode) != "credit",
+        auto_apply_credit=not account_credit_sale,
+        require_tender_for_remainder=payment_mode is not None and not account_credit_sale,
     )
     paid_now = round(credit_use + tender_amt, 2)
     inv.paid_amount = paid_now
