@@ -389,6 +389,46 @@ async def update_user(
     return {"message": "Updated"}
 
 
+@router.post("/{user_id}/reset-password", dependencies=[Depends(require_perm("users.edit"))])
+async def reset_user_password(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    request: Request = None,
+    user: User = Depends(current_user),
+):
+    role_key = user.role.value if hasattr(user.role, "value") else str(user.role)
+    if role_key != "super_admin" and user.role_id != "role-super-admin":
+        raise HTTPException(status_code=403, detail="Only super administrators can reset passwords")
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    u = result.scalar_one_or_none()
+    if not u:
+        raise HTTPException(404, "User not found")
+
+    temp_password = generate_temp_password()
+    u.hashed_password = await hash_password_async(temp_password)
+    u.must_change_password = True
+    apply_account_status(u, UserAccountStatus.invited.value)
+
+    add_audit_log(
+        db,
+        action="User password reset",
+        module="Settings",
+        reference_id=u.id,
+        detail=f"Administrator reset password for {u.name} ({u.email or u.username})",
+        user=user,
+        request=request,
+        metadata={"reset_without_email": u.email is None, "username": u.username},
+    )
+    await db.commit()
+
+    return {
+        "message": "Password reset. Securely provide the temporary password to the user.",
+        "username": u.username,
+        "temporary_password": temp_password,
+    }
+
+
 @router.patch("/{user_id}/toggle", dependencies=[Depends(require_perm("users.edit"))])
 async def toggle_user(
     user_id: str,

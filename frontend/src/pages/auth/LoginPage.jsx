@@ -110,17 +110,17 @@ export default function LoginPage() {
   const handleForgotPassword = async (e) => {
     e.preventDefault()
     if (recoveryLoading) return
-    const emailToRecover = recoveryEmail.trim().toLowerCase()
-    if (!emailToRecover) {
-      toast.error('Enter your work email to receive a temporary password')
+    const identifierToRecover = recoveryEmail.trim().toLowerCase()
+    if (!identifierToRecover) {
+      toast.error('Enter your email or username')
       return
     }
     setRecoveryLoading(true)
     try {
-      const result = await authAPI.forgotPassword(emailToRecover)
-      toast.success(result?.message || 'If an account exists for that email, a temporary password will be sent.')
+      const result = await authAPI.forgotPassword(identifierToRecover)
+      toast.success(result?.message || 'If an account exists, a temporary password will be sent.')
       setRecoveryMode(false)
-      setEmail(emailToRecover)
+      setEmail(identifierToRecover)
       setPassword('')
     } catch (err) {
       console.error(err)
@@ -147,15 +147,15 @@ export default function LoginPage() {
             {recoveryMode ? (
               <form onSubmit={handleForgotPassword} className="login-form">
                 <div className="form-group">
-                  <label className="form-label">Work email</label>
+                  <label className="form-label">Email or username</label>
                   <div className="login-input-wrap">
                     <MailIcon className="login-input-icon" />
                     <input
                       className="form-input"
-                      type="email"
+                      type="text"
                       value={recoveryEmail}
                       onChange={(e) => setRecoveryEmail(e.target.value)}
-                      placeholder="Enter work email"
+                      placeholder="Enter email or username"
                       required
                       autoFocus
                     />

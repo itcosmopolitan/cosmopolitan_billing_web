@@ -61,7 +61,8 @@ class ChangePasswordRequest(BaseModel):
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    identifier: Optional[str] = None
+    email: Optional[EmailStr] = None
 
 
 def _generate_temp_password() -> str:
@@ -143,13 +144,21 @@ async def forgot_password(
 ):
     """Issue a one-time temporary password for an existing active user.
 
-    The flow is intentionally self-service and does not depend on email delivery
-    infrastructure: it resets the account password and sends the temporary
-    credential by email if the address exists.
+    Email users receive the temporary credential by email. Users created
+    without an email address cannot self-reset: only an administrator can
+    issue a new temporary password because username does not provide
+    sufficiently strong ownership verification.
     """
-    normalized_email = data.email.lower()
+    identifier = (data.identifier or str(data.email or "")).strip().lower()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Enter your email or username")
+
     user = (
-        await db.execute(select(User).where(User.email == normalized_email))
+        await db.execute(
+            select(User).where(
+                or_(User.email == identifier, User.username == identifier)
+            )
+        )
     ).scalar_one_or_none()
 
     if not user or not user.active:
@@ -157,11 +166,17 @@ async def forgot_password(
             "message": "If an account exists for that email, a temporary password will be sent.",
         }
 
+    if not user.email:
+        return {
+            "message": "This account has no recovery email. Please contact your administrator.",
+        }
+
     temp_password = _generate_temp_password()
     user.hashed_password = await hash_password_async(temp_password)
     user.must_change_password = True
     await db.commit()
 
+    normalized_email = user.email.lower()
     try:
         await asyncio.to_thread(
             send_temp_password_email,

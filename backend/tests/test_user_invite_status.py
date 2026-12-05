@@ -6,6 +6,7 @@ import types
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -34,11 +35,18 @@ from src.models import (  # noqa: E402
     apply_account_status,
 )
 from src.routes._serializers import serialize_user  # noqa: E402
-from src.routes.auth import ChangePasswordRequest, LoginRequest, change_password, login  # noqa: E402
-from src.routes.users import UserCreate, create_user, toggle_user  # noqa: E402
+from src.routes.auth import (  # noqa: E402
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    change_password,
+    forgot_password,
+    login,
+)
+from src.routes.users import UserCreate, create_user, reset_user_password, toggle_user  # noqa: E402
 users_mod = sys.modules["src.routes.users"]
 auth_mod = sys.modules["src.routes.auth"]
-from src.security import hash_password_async  # noqa: E402
+from src.security import hash_password_async, verify_password_async  # noqa: E402
 
 
 async def _session() -> AsyncSession:
@@ -134,6 +142,39 @@ async def test_no_email_creation_returns_one_time_credentials_and_forces_reset(m
 
 
 @pytest.mark.asyncio
+async def test_forgot_password_for_username_does_not_reset_no_email_user():
+    db = await _session()
+    try:
+        await _seed_admin(db)
+        user = User(
+            id="u-no-email",
+            name="Username User",
+            email=None,
+            username="username-user",
+            hashed_password=await hash_password_async("old-pass"),
+            role="cashier",
+            active=True,
+            status=UserAccountStatus.active.value,
+            must_change_password=False,
+        )
+        db.add(user)
+        await db.commit()
+
+        result = await forgot_password(
+            data=ForgotPasswordRequest(identifier="USERNAME-USER"),
+            db=db,
+        )
+
+        assert "administrator" in result["message"].lower()
+        assert "temporary_password" not in result
+        await db.refresh(user)
+        assert user.must_change_password is False
+        assert await verify_password_async("old-pass", user.hashed_password)
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
 async def test_change_password_promotes_invited_to_active():
     db = await _session()
     try:
@@ -195,6 +236,80 @@ async def test_change_password_keeps_active_status_after_reset():
         assert result["status"] == "active"
         assert user.status == "active"
         assert user.must_change_password is False
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_non_super_admin_cannot_reset_password():
+    db = await _session()
+    try:
+        await _seed_admin(db)
+        operator = User(
+            id="u-manager",
+            name="Branch Manager",
+            email="manager@test.com",
+            hashed_password="x",
+            role="branch_manager",
+            active=True,
+            status=UserAccountStatus.active.value,
+        )
+        target = User(
+            id="u-reset-target",
+            name="Reset Target",
+            email=None,
+            username="reset-target",
+            hashed_password=await hash_password_async("old-pass"),
+            role="cashier",
+            active=True,
+            status=UserAccountStatus.active.value,
+        )
+        db.add_all([operator, target])
+        await db.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            await reset_user_password(
+                user_id=target.id,
+                db=db,
+                request=None,
+                user=operator,
+            )
+        assert exc.value.status_code == 403
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_administrator_can_reset_no_email_user_password():
+    db = await _session()
+    try:
+        admin = await _seed_admin(db)
+        user = User(
+            id="u-no-email-reset",
+            name="Reset User",
+            email=None,
+            username="reset-user",
+            hashed_password=await hash_password_async("old-pass"),
+            role="cashier",
+            active=True,
+            status=UserAccountStatus.active.value,
+            must_change_password=False,
+        )
+        db.add(user)
+        await db.commit()
+
+        result = await reset_user_password(
+            user_id=user.id,
+            db=db,
+            request=None,
+            user=admin,
+        )
+
+        assert result["temporary_password"]
+        await db.refresh(user)
+        assert await verify_password_async(result["temporary_password"], user.hashed_password)
+        assert user.must_change_password is True
+        assert user.status == UserAccountStatus.invited.value
     finally:
         await db.close()
 

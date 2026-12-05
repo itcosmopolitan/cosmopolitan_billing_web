@@ -196,7 +196,7 @@ api.interceptors.response.use(
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 export const authAPI = {
   login:  (identifier, password) => api.post('/auth/login', { identifier, password }),
-  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  forgotPassword: (identifier) => api.post('/auth/forgot-password', { identifier }),
   logout: ()                => api.post('/auth/logout'),
   me:     ()                => api.get('/auth/me'),
   // Self-serve password change. Requires old password (defense against
@@ -663,6 +663,7 @@ export const usersAPI = {
   list:   (params)   => api.get('/users/', { params }),
   create: (data)     => api.post('/users/', data),
   update: (id, data) => api.patch(`/users/${id}`, data),
+  resetPassword: (id) => api.post(`/users/${id}/reset-password`),
   toggle: (id)       => api.patch(`/users/${id}/toggle`),
 }
 

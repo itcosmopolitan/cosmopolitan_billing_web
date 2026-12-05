@@ -42,6 +42,11 @@ const TABS = [
 
 export default function SettingsPage() {
   const can = useCan()
+  const currentUser = useAppStore((s) => s.user)
+  const isSuperAdmin = (
+    currentUser?.role === 'super_admin'
+    || currentUser?.role_id === 'role-super-admin'
+  )
   const [tab, setTab]         = useState('general')
   // Bumped on every main-tab switch so active-tab fetchers always refetch.
   const [tabVisit, setTabVisit] = useState(0)
@@ -130,6 +135,9 @@ export default function SettingsPage() {
   const [showEditUser, setShowEditUser] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
   const [editUserForm, setEditUserForm] = useState({ name:'', email:'', role_id:'', branch_ids:[], all_branches:false })
+  const [passwordResetConfirmation, setPasswordResetConfirmation] = useState(null)
+  const [resetPasswordUser, setResetPasswordUser] = useState(null)
+  const [resetPasswordAcknowledged, setResetPasswordAcknowledged] = useState(false)
   const peuf = (k,v) => setEditUserForm(f=>({...f,[k]:v}))
 
   // RBAC: roles + permission catalog (Phase 1 of Users & Roles)
@@ -631,6 +639,22 @@ export default function SettingsPage() {
     } catch (err) {
       console.error(err)
       toast.error('Failed to update user')
+    }
+  }
+
+  const resetUserPassword = async (user) => {
+    try {
+      const result = await usersAPI.resetPassword(user.id)
+      setResetPasswordAcknowledged(false)
+      setResetPasswordUser({
+        name: user.name,
+        username: result.username,
+        temporaryPassword: result.temporary_password,
+      })
+      setUserListVersion((v) => v + 1)
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to reset password')
     }
   }
 
@@ -1446,6 +1470,11 @@ export default function SettingsPage() {
                               onClick: () => openEditUser(u),
                             },
                             {
+                              label: 'Reset password',
+                              hidden: !isSuperAdmin,
+                              onClick: () => setPasswordResetConfirmation(u),
+                            },
+                            {
                               label: u.active ? 'Mark as Inactive' : 'Mark as Active',
                               hidden: !can('users.edit'),
                               onClick: () => toggleUser(u.id),
@@ -1638,6 +1667,83 @@ export default function SettingsPage() {
                 <label style={{ display:'flex', gap:8, marginTop:14, fontSize:12 }}>
                   <input type="checkbox" checked={credentialsAcknowledged} onChange={(e)=>setCredentialsAcknowledged(e.target.checked)} />
                   I have securely noted these credentials.
+                </label>
+              </div>
+            )}
+          </Modal>
+          <Modal
+            open={!!passwordResetConfirmation}
+            onClose={()=>setPasswordResetConfirmation(null)}
+            title="Reset password?"
+            icon="⚠️"
+            size="sm"
+            footer={
+              <>
+                <button
+                  className="btn btn-secondary"
+                  onClick={()=>setPasswordResetConfirmation(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn-danger"
+                  onClick={() => {
+                    const user = passwordResetConfirmation
+                    setPasswordResetConfirmation(null)
+                    resetUserPassword(user)
+                  }}
+                >
+                  Reset password
+                </button>
+              </>
+            }
+          >
+            {passwordResetConfirmation && (
+              <AlertBar type="yellow" icon="⚠">
+                This will replace <strong>{passwordResetConfirmation.name}</strong>&apos;s current password.
+                They will be forced to change the temporary password on their next login.
+              </AlertBar>
+            )}
+          </Modal>
+          <Modal
+            open={!!resetPasswordUser}
+            onClose={()=>resetPasswordAcknowledged && setResetPasswordUser(null)}
+            title="Password reset"
+            icon="🔐"
+            size="sm"
+            footer={
+              <button
+                className="btn btn-primary"
+                disabled={!resetPasswordAcknowledged}
+                onClick={()=>setResetPasswordUser(null)}
+              >
+                Done
+              </button>
+            }
+          >
+            {resetPasswordUser && (
+              <div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
+                  A temporary password was generated for <strong>{resetPasswordUser.name}</strong>.
+                  Securely provide these credentials out of band.
+                </div>
+                <div style={{ display:'grid', gap:8 }}>
+                  <div>
+                    <strong>Username:</strong> {resetPasswordUser.username}{' '}
+                    <button className="btn btn-secondary" onClick={()=>copyCredential(resetPasswordUser.username, 'Username')}>Copy</button>
+                  </div>
+                  <div>
+                    <strong>Temporary password:</strong> {resetPasswordUser.temporaryPassword}{' '}
+                    <button className="btn btn-secondary" onClick={()=>copyCredential(resetPasswordUser.temporaryPassword, 'Temporary password')}>Copy</button>
+                  </div>
+                </div>
+                <label style={{ display:'flex', gap:8, marginTop:14, fontSize:12 }}>
+                  <input
+                    type="checkbox"
+                    checked={resetPasswordAcknowledged}
+                    onChange={(e)=>setResetPasswordAcknowledged(e.target.checked)}
+                  />
+                  I have securely provided these credentials to the user.
                 </label>
               </div>
             )}
