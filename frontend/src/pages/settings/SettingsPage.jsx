@@ -686,8 +686,8 @@ export default function SettingsPage() {
   }
 
   const saveEditUser = async () => {
-    if (!editUserForm.name || !editUserForm.email) { toast.error('Name and email required'); return }
-    if (!isValidEmail(editUserForm.email)) { toast.error('Enter a valid email (e.g. name@example.com)'); return }
+    if (!editUserForm.name || !editUserForm.name.trim()) { toast.error('Name is required'); return }
+    if (editUserForm.email && !isValidEmail(editUserForm.email)) { toast.error('Enter a valid email (e.g. name@example.com)'); return }
     if (!editUserForm.role_id) { toast.error('Select a role'); return }
     if (!editUserForm.all_branches && (!editUserForm.branch_ids || editUserForm.branch_ids.length === 0)) {
       toast.error('Pick at least one branch')
@@ -697,7 +697,6 @@ export default function SettingsPage() {
     try {
       const payload = {
         name: editUserForm.name.trim(),
-        email: editUserForm.email.trim().toLowerCase(),
         role_id: editUserForm.role_id,
         branch_ids: editUserForm.branch_ids,
         all_branches: !!editUserForm.all_branches,
@@ -1751,7 +1750,7 @@ export default function SettingsPage() {
           <Modal open={showEditUser} onClose={()=>setShowEditUser(false)} title="Edit User" icon="✏️" size="md"
             footer={<><button className="btn btn-secondary" onClick={()=>setShowEditUser(false)}>Cancel</button><button className="btn btn-primary" onClick={saveEditUser}>Update User</button></>}>
             <FormRow><FormGroup label="Full Name" required><input className="form-input" value={editUserForm.name} onChange={e=>peuf('name',e.target.value)}/></FormGroup>
-            <FormGroup label="Email" required><input className="form-input" type="email" value={editUserForm.email} disabled={true} title="Email cannot be changed after user creation" style={{cursor:'not-allowed',opacity:0.6}}/></FormGroup></FormRow>
+            <FormGroup label="Email"><input className="form-input" type="email" value={editUserForm.email || ''} placeholder={editUserForm.email ? undefined : 'No email'} disabled={true} title="Email cannot be changed after user creation" style={{cursor:'not-allowed',opacity:0.6}}/></FormGroup></FormRow>
             <FormGroup label="Role" required>
               <AutocompleteDropdown
                 value={editUserForm.role_id}
